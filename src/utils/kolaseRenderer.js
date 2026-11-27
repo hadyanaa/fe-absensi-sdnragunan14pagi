@@ -149,10 +149,19 @@ const NAMA_BULAN = [
 
 export function formatTanggalKolase(isoDate) {
   if (!isoDate) return '';
-  const parts = String(isoDate).split('-');
-  if (parts.length !== 3) return isoDate;
-  const [y, m, d] = parts;
-  return `${parseInt(d, 10)} ${NAMA_BULAN[parseInt(m, 10) - 1] || m} ${y}`;
+  const trimmed = String(isoDate).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const [y, m, d] = trimmed.split('-');
+    return `${parseInt(d, 10)} ${NAMA_BULAN[parseInt(m, 10) - 1] || m} ${y}`;
+  }
+  if (/^\d{4}-\d{2}$/.test(trimmed)) {
+    const [y, m] = trimmed.split('-');
+    return `${NAMA_BULAN[parseInt(m, 10) - 1] || m} ${y}`;
+  }
+  if (/^\d{2}$/.test(trimmed)) {
+    return NAMA_BULAN[parseInt(trimmed, 10) - 1] || trimmed;
+  }
+  return trimmed;
 }
 
 export function getPaperDimensionsMm(formatId, orientation) {

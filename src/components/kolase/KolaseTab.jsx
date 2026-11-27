@@ -27,6 +27,70 @@ const resolveLogoSrc = (logo) => {
 const DEFAULT_SELECTED_LOGOS = [
   { id: 'preset_sekolah', kind: 'preset', presetId: 'sekolah', name: 'SDN Ragunan 14 Pagi' },
 ];
+
+const ACTIVITY_MODES = [
+  { id: 'custom', label: 'Custom' },
+  { id: 'ekskul', label: 'Ekskul' },
+  { id: 'cetak_soal', label: 'Cetak Soal' },
+];
+
+const EKSKUL_OPTIONS = [
+  'Pramuka',
+  'Taekwondo',
+  'Karate',
+  'Futsal',
+  'Tari',
+  'Marawis',
+];
+
+const KELAS_OPTIONS = [
+  '1A', '1B', '2A', '2B', '3A', '3B',
+  '4A', '4B', '5A', '5B', '6A', '6B',
+];
+
+const MAPEL_OPTIONS = [
+  'Bahasa Indonesia',
+  'Matematika',
+  'IPAS',
+  'Pendidikan Pancasila',
+  'Pendidikan Agama Islam',
+  'PJOK',
+  'Seni Rupa',
+  'Bahasa Inggris',
+  'PLBJ',
+];
+
+const MONTH_OPTIONS = [
+  { value: '01', label: 'Januari' },
+  { value: '02', label: 'Februari' },
+  { value: '03', label: 'Maret' },
+  { value: '04', label: 'April' },
+  { value: '05', label: 'Mei' },
+  { value: '06', label: 'Juni' },
+  { value: '07', label: 'Juli' },
+  { value: '08', label: 'Agustus' },
+  { value: '09', label: 'September' },
+  { value: '10', label: 'Oktober' },
+  { value: '11', label: 'November' },
+  { value: '12', label: 'Desember' },
+];
+
+const CURRENT_YEAR = new Date().getFullYear();
+const YEAR_OPTIONS = Array.from({ length: 7 }, (_, i) => String(CURRENT_YEAR - 2 + i));
+
+const formatCetakSoalTitle = (kelas, mapel, customMapelText) => {
+  const resolvedMapel = mapel === '__custom__' ? customMapelText.trim() : mapel;
+  if (resolvedMapel && kelas) {
+    return `Dokumentasi Cetak Soal ${resolvedMapel} - Kelas ${kelas}`;
+  }
+  if (resolvedMapel) {
+    return `Dokumentasi Cetak Soal ${resolvedMapel}`;
+  }
+  if (kelas) {
+    return `Dokumentasi Cetak Soal - Kelas ${kelas}`;
+  }
+  return 'Dokumentasi Cetak Soal';
+};
 import {
   listKolaseHistory,
   saveKolaseProject,
@@ -76,8 +140,16 @@ export default function KolaseTab() {
   // State proyek kolase aktif
   const [projectId, setProjectId] = useState(null);
   const [photos, setPhotos] = useState([]); // [{ id, name, dataUrl }]
+  const [activityMode, setActivityMode] = useState('custom'); // 'custom' | 'ekskul' | 'cetak_soal'
+  const [selectedEkskul, setSelectedEkskul] = useState(EKSKUL_OPTIONS[0]);
+  const [selectedKelas, setSelectedKelas] = useState('1A');
+  const [selectedMapel, setSelectedMapel] = useState(MAPEL_OPTIONS[0]);
+  const [customMapel, setCustomMapel] = useState('');
   const [title, setTitle] = useState('');
   const [subtitle, setSubtitle] = useState('SDN Ragunan 14 Pagi');
+  const [dateMode, setDateMode] = useState('date'); // 'date' | 'month'
+  const [monthPart, setMonthPart] = useState('');
+  const [yearPart, setYearPart] = useState(String(CURRENT_YEAR));
   const [date, setDate] = useState('');
   const [selectedLogos, setSelectedLogos] = useState(DEFAULT_SELECTED_LOGOS);
 
@@ -335,10 +407,82 @@ export default function KolaseTab() {
     );
   };
 
+  const handleChangeActivityMode = (nextMode) => {
+    setActivityMode(nextMode);
+    if (nextMode === 'ekskul') {
+      setTitle(`Kegiatan Ekstrakurikuler ${selectedEkskul}`);
+    } else if (nextMode === 'cetak_soal') {
+      setTitle(formatCetakSoalTitle(selectedKelas, selectedMapel, customMapel));
+    }
+  };
+
+  const handleSelectEkskul = (ekskulName) => {
+    setSelectedEkskul(ekskulName);
+    setTitle(`Kegiatan Ekstrakurikuler ${ekskulName}`);
+  };
+
+  const handleSelectKelas = (kelasName) => {
+    setSelectedKelas(kelasName);
+    setTitle(formatCetakSoalTitle(kelasName, selectedMapel, customMapel));
+  };
+
+  const handleSelectMapel = (mapelValue) => {
+    setSelectedMapel(mapelValue);
+    setTitle(formatCetakSoalTitle(selectedKelas, mapelValue, customMapel));
+  };
+
+  const handleCustomMapelChange = (value) => {
+    setCustomMapel(value);
+    setTitle(formatCetakSoalTitle(selectedKelas, '__custom__', value));
+  };
+
+  const handleChangeDateMode = (nextMode) => {
+    setDateMode(nextMode);
+    if (nextMode === 'month') {
+      if (/^\d{4}-\d{2}/.test(date)) {
+        const [y, m] = date.split('-');
+        setYearPart(y);
+        setMonthPart(m);
+        setDate(`${y}-${m}`);
+      } else if (/^\d{2}$/.test(date)) {
+        setYearPart('');
+        setMonthPart(date);
+      } else if (monthPart) {
+        setDate(yearPart ? `${yearPart}-${monthPart}` : monthPart);
+      } else {
+        setDate('');
+      }
+    } else if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      setDate('');
+    }
+  };
+
+  const handleMonthChange = (nextMonth) => {
+    setMonthPart(nextMonth);
+    if (!nextMonth) {
+      setDate('');
+      return;
+    }
+    setDate(yearPart ? `${yearPart}-${nextMonth}` : nextMonth);
+  };
+
+  const handleYearChange = (nextYear) => {
+    setYearPart(nextYear);
+    if (monthPart) {
+      setDate(nextYear ? `${nextYear}-${monthPart}` : monthPart);
+    }
+  };
+
   const buildCurrentConfig = () => ({
     id: projectId,
+    activityMode,
+    selectedEkskul,
+    selectedKelas,
+    selectedMapel,
+    customMapel,
     title,
     subtitle,
+    dateMode,
     date,
     selectedLogos,
     themeId,
@@ -406,9 +550,33 @@ export default function KolaseTab() {
   const handleLoadFromHistory = (item) => {
     setProjectId(item.id);
     setPhotos(item.photos || []);
+    setActivityMode(item.activityMode || 'custom');
+    setSelectedEkskul(item.selectedEkskul || EKSKUL_OPTIONS[0]);
+    setSelectedKelas(item.selectedKelas || '1A');
+    setSelectedMapel(item.selectedMapel || MAPEL_OPTIONS[0]);
+    setCustomMapel(item.customMapel || '');
     setTitle(item.title || '');
     setSubtitle(item.subtitle || '');
-    setDate(item.date || '');
+
+    const loadedDate = item.date || '';
+    const inferredDateMode =
+      item.dateMode ||
+      (/^\d{4}-\d{2}$/.test(loadedDate) || /^\d{2}$/.test(loadedDate) ? 'month' : 'date');
+    setDateMode(inferredDateMode);
+    if (inferredDateMode === 'month') {
+      if (/^\d{4}-\d{2}$/.test(loadedDate)) {
+        const [y, m] = loadedDate.split('-');
+        setYearPart(y);
+        setMonthPart(m);
+      } else if (/^\d{2}$/.test(loadedDate)) {
+        setYearPart('');
+        setMonthPart(loadedDate);
+      } else {
+        setMonthPart('');
+        setYearPart(String(CURRENT_YEAR));
+      }
+    }
+    setDate(loadedDate);
 
     if (Array.isArray(item.selectedLogos)) {
       setSelectedLogos(item.selectedLogos.slice(0, MAX_LOGOS));
@@ -584,9 +752,135 @@ export default function KolaseTab() {
             <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#0a4ea0]">
               2. Judul & Keterangan
             </h2>
+
+            {/* Jenis Nama Kegiatan */}
+            <div>
+              <span className="mb-1.5 block text-xs font-semibold text-slate-700">
+                Jenis Nama Kegiatan
+              </span>
+              <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-slate-200 bg-slate-50 p-1">
+                {ACTIVITY_MODES.map((mode) => {
+                  const active = activityMode === mode.id;
+                  return (
+                    <button
+                      key={mode.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => handleChangeActivityMode(mode.id)}
+                      className={`min-h-10 rounded-lg px-2 text-xs font-bold transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#0a4ea0] text-white shadow-xs'
+                          : 'text-slate-600 hover:bg-white hover:text-slate-900'
+                      }`}
+                    >
+                      {mode.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Opsi Ekstrakurikuler (6 Pilihan) */}
+            {activityMode === 'ekskul' && (
+              <div>
+                <span className="mb-1.5 block text-xs font-semibold text-slate-700">
+                  Pilih Ekstrakurikuler
+                </span>
+                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                  {EKSKUL_OPTIONS.map((ekskul) => {
+                    const active = selectedEkskul === ekskul;
+                    return (
+                      <button
+                        key={ekskul}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => handleSelectEkskul(ekskul)}
+                        className={`min-h-10 rounded-lg border px-2.5 text-xs font-bold transition-colors cursor-pointer ${
+                          active
+                            ? 'border-[#0a4ea0] bg-blue-50 text-[#0a4ea0] ring-1 ring-[#098fd1]'
+                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        {ekskul}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Opsi Dokumentasi Cetak Soal (12 Kelas & Mapel) */}
+            {activityMode === 'cetak_soal' && (
+              <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                <div>
+                  <span className="mb-1.5 block text-xs font-semibold text-slate-700">
+                    Pilih Kelas (1A – 6B)
+                  </span>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {KELAS_OPTIONS.map((kls) => {
+                      const active = selectedKelas === kls;
+                      return (
+                        <button
+                          key={kls}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => handleSelectKelas(kls)}
+                          className={`min-h-10 rounded-lg border text-xs font-bold transition-colors cursor-pointer ${
+                            active
+                              ? 'border-[#0a4ea0] bg-[#0a4ea0] text-white'
+                              : 'border-slate-200 bg-white text-slate-700 hover:border-[#098fd1] hover:text-[#0a4ea0]'
+                          }`}
+                        >
+                          {kls}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="kol-mapel" className="mb-1 block text-xs font-semibold text-slate-700">
+                    Pilih Mata Pelajaran
+                  </label>
+                  <select
+                    id="kol-mapel"
+                    value={selectedMapel}
+                    onChange={(e) => handleSelectMapel(e.target.value)}
+                    className={inputBase}
+                  >
+                    {MAPEL_OPTIONS.map((m) => (
+                      <option key={m} value={m}>
+                        {m}
+                      </option>
+                    ))}
+                    <option value="__custom__">Lainnya (Ketik Manual)...</option>
+                  </select>
+                </div>
+
+                {selectedMapel === '__custom__' && (
+                  <div>
+                    <label htmlFor="kol-custom-mapel" className="mb-1 block text-xs font-semibold text-slate-700">
+                      Nama Mata Pelajaran Custom
+                    </label>
+                    <input
+                      id="kol-custom-mapel"
+                      type="text"
+                      value={customMapel}
+                      onChange={(e) => handleCustomMapelChange(e.target.value)}
+                      placeholder="Contoh: Pendidikan Agama Buddha / Koding"
+                      className={inputBase}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+
             <div>
               <label htmlFor="kol-title" className="mb-1 block text-xs font-semibold text-slate-700">
-                Judul Kegiatan
+                Judul Kegiatan{' '}
+                {activityMode !== 'custom' && (
+                  <span className="font-normal text-slate-500">(otomatis, tetap bisa diedit)</span>
+                )}
               </label>
               <input
                 id="kol-title"
@@ -610,18 +904,83 @@ export default function KolaseTab() {
                 className={inputBase}
               />
             </div>
-            <div>
-              <label htmlFor="kol-date" className="mb-1 block text-xs font-semibold text-slate-700">
-                Tanggal Kegiatan{' '}
-                <span className="font-normal text-slate-500">(kosongkan jika tidak tampil)</span>
-              </label>
-              <input
-                id="kol-date"
-                type="date"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className={inputBase}
-              />
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label
+                  htmlFor={dateMode === 'date' ? 'kol-date' : 'kol-month'}
+                  className="text-xs font-semibold text-slate-700"
+                >
+                  Tanggal Kegiatan{' '}
+                  <span className="font-normal text-slate-500">(opsional)</span>
+                </label>
+                <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+                  <button
+                    type="button"
+                    aria-pressed={dateMode === 'date'}
+                    onClick={() => handleChangeDateMode('date')}
+                    className={`rounded-md px-2 py-1 text-[11px] font-bold transition-colors cursor-pointer ${
+                      dateMode === 'date'
+                        ? 'bg-[#0a4ea0] text-white'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Tanggal Lengkap
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={dateMode === 'month'}
+                    onClick={() => handleChangeDateMode('month')}
+                    className={`rounded-md px-2 py-1 text-[11px] font-bold transition-colors cursor-pointer ${
+                      dateMode === 'month'
+                        ? 'bg-[#0a4ea0] text-white'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Bulan Saja
+                  </button>
+                </div>
+              </div>
+
+              {dateMode === 'date' ? (
+                <input
+                  id="kol-date"
+                  type="date"
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
+                  className={inputBase}
+                />
+              ) : (
+                <div className="grid grid-cols-2 gap-2">
+                  <select
+                    id="kol-month"
+                    aria-label="Pilih bulan kegiatan"
+                    value={monthPart}
+                    onChange={(e) => handleMonthChange(e.target.value)}
+                    className={inputBase}
+                  >
+                    <option value="">— Tidak Tampil —</option>
+                    {MONTH_OPTIONS.map((m) => (
+                      <option key={m.value} value={m.value}>
+                        {m.label}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    id="kol-year"
+                    aria-label="Pilih tahun kegiatan"
+                    value={yearPart}
+                    onChange={(e) => handleYearChange(e.target.value)}
+                    className={inputBase}
+                  >
+                    <option value="">Tanpa Tahun</option>
+                    {YEAR_OPTIONS.map((yr) => (
+                      <option key={yr} value={yr}>
+                        {yr}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
             </div>
           </section>
 
@@ -1046,143 +1405,142 @@ export default function KolaseTab() {
         </aside>
 
         {/* ============================================================
-            PANEL KANAN: LIVE PREVIEW & RIWAYAT LOKAL (IndexedDB)
+            PANEL KANAN: LIVE PREVIEW (Sticky saat scroll di Desktop)
            ============================================================ */}
-        <div className="space-y-5">
-          {/* Live Preview Canvas */}
-          <section
-            aria-label="Preview Dokumen Kolase"
-            className={`rounded-xl border border-blue-900/10 bg-white p-4 shadow-[0_16px_42px_rgba(8,57,115,0.08)] sm:p-6 ${
-              mobileSection === 'preview' ? 'block' : 'hidden lg:block'
-            }`}
-          >
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-sm font-bold text-slate-900 sm:text-base">
-                  Live Preview Dokumen
-                </h2>
-                <p className="text-xs text-slate-600">
-                  Tampilan di bawah sama persis dengan hasil PDF yang diunduh.
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setPageIndex((p) => Math.max(0, p - 1))}
-                  disabled={safePageIndex <= 0}
-                  aria-label="Halaman sebelumnya"
-                  className="flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-slate-300 bg-white text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
-                >
-                  ‹
-                </button>
-                <span className="min-w-14 text-center text-xs font-bold tabular-nums text-slate-800">
-                  {safePageIndex + 1} / {pages.length}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setPageIndex((p) => Math.min(pages.length - 1, p + 1))}
-                  disabled={safePageIndex >= pages.length - 1}
-                  aria-label="Halaman berikutnya"
-                  className="flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-slate-300 bg-white text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
-                >
-                  ›
-                </button>
-              </div>
+        <section
+          aria-label="Preview Dokumen Kolase"
+          className={`rounded-xl border border-blue-900/10 bg-white p-4 shadow-[0_16px_42px_rgba(8,57,115,0.08)] sm:p-5 lg:sticky lg:top-[84px] ${
+            mobileSection === 'preview' ? 'block' : 'hidden lg:block'
+          }`}
+        >
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900 sm:text-base">
+                Live Preview Dokumen
+              </h2>
+              <p className="text-xs text-slate-600">
+                Tampilan di bawah sama persis dengan hasil PDF yang diunduh.
+              </p>
             </div>
-
-            <div className="flex justify-center overflow-auto rounded-xl border border-slate-200 bg-slate-100 p-4 sm:p-6">
-              <canvas
-                ref={canvasRef}
-                className="max-h-[72vh] w-auto max-w-full rounded bg-white shadow-md"
-              />
-            </div>
-          </section>
-
-          {/* Riwayat Lokal (IndexedDB) */}
-          <section
-            aria-labelledby="judul-riwayat-kolase"
-            className={`rounded-xl border border-blue-900/10 bg-white p-4 shadow-[0_16px_42px_rgba(8,57,115,0.08)] sm:p-6 ${
-              mobileSection === 'riwayat' ? 'block' : 'hidden lg:block'
-            }`}
-          >
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 id="judul-riwayat-kolase" className="text-sm font-bold text-slate-900 sm:text-base">
-                  Riwayat Kolase Lokal (Perangkat Ini)
-                </h2>
-                <p className="text-xs text-slate-600">
-                  Tersimpan di browser perangkat Anda (IndexedDB), tidak memakan penyimpanan server sekolah.
-                </p>
-              </div>
-              <span className="rounded-md bg-blue-50 px-2.5 py-1 text-xs font-bold text-[#0a4ea0]">
-                {historyList.length} tersimpan
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPageIndex((p) => Math.max(0, p - 1))}
+                disabled={safePageIndex <= 0}
+                aria-label="Halaman sebelumnya"
+                className="flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-slate-300 bg-white text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+              >
+                ‹
+              </button>
+              <span className="min-w-14 text-center text-xs font-bold tabular-nums text-slate-800">
+                {safePageIndex + 1} / {pages.length}
               </span>
+              <button
+                type="button"
+                onClick={() => setPageIndex((p) => Math.min(pages.length - 1, p + 1))}
+                disabled={safePageIndex >= pages.length - 1}
+                aria-label="Halaman berikutnya"
+                className="flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-slate-300 bg-white text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+              >
+                ›
+              </button>
             </div>
+          </div>
 
-            {loadingHistory ? (
-              <div className="flex items-center justify-center gap-2 py-8 text-sm text-slate-600">
-                <Spinner className="h-4 w-4 text-[#0a4ea0]" />
-                <span>Memuat riwayat lokal...</span>
-              </div>
-            ) : historyList.length === 0 ? (
-              <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-8 text-center">
-                <p className="text-sm font-bold text-slate-800">Belum ada riwayat tersimpan</p>
-                <p className="mx-auto mt-1 max-w-md text-xs text-slate-600">
-                  Saat Anda menekan Unduh PDF atau Simpan ke Riwayat Lokal, proyek kolase otomatis tersimpan di perangkat ini agar mudah diedit atau diunduh ulang.
-                </p>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {historyList.map((item) => (
-                  <article
-                    key={item.id}
-                    className="flex flex-col justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5 hover:border-slate-300"
-                  >
-                    <div className="flex items-start gap-3">
-                      {item.photos?.[0]?.dataUrl ? (
-                        <img
-                          src={item.photos[0].dataUrl}
-                          alt=""
-                          className="h-14 w-14 shrink-0 rounded-lg border border-slate-200 object-cover"
-                        />
-                      ) : (
-                        <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-100 text-xs font-bold text-slate-500">
-                          PDF
-                        </div>
-                      )}
-                      <div className="min-w-0">
-                        <h3 className="truncate text-sm font-bold text-slate-900">
-                          {item.title || 'Kolase Tanpa Judul'}
-                        </h3>
-                        <p className="truncate text-xs text-slate-600">
-                          {(item.photos || []).length} foto · {formatHistoryTime(item.updatedAt)}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-2.5">
-                      <button
-                        type="button"
-                        onClick={() => handleLoadFromHistory(item)}
-                        className="inline-flex min-h-11 items-center rounded-lg border border-blue-200 bg-blue-50 px-3 text-xs font-bold text-[#0a4ea0] hover:bg-blue-100 cursor-pointer"
-                      >
-                        Muat ke Editor
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteHistory(item.id)}
-                        className="inline-flex min-h-11 items-center rounded-lg px-3 text-xs font-bold text-rose-700 hover:bg-rose-50 cursor-pointer"
-                      >
-                        Hapus
-                      </button>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            )}
-          </section>
-        </div>
+          <div className="flex justify-center overflow-auto rounded-xl border border-slate-200 bg-slate-100 p-3 sm:p-5">
+            <canvas
+              ref={canvasRef}
+              className="max-h-[70vh] w-auto max-w-full rounded bg-white shadow-md lg:max-h-[calc(100vh-14rem)]"
+            />
+          </div>
+        </section>
       </div>
+
+      {/* ============================================================
+          RIWAYAT LOKAL (IndexedDB) - Di bawah editor pada Desktop
+         ============================================================ */}
+      <section
+        aria-labelledby="judul-riwayat-kolase"
+        className={`rounded-xl border border-blue-900/10 bg-white p-4 shadow-[0_16px_42px_rgba(8,57,115,0.08)] sm:p-6 ${
+          mobileSection === 'riwayat' ? 'block' : 'hidden lg:block'
+        }`}
+      >
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 id="judul-riwayat-kolase" className="text-sm font-bold text-slate-900 sm:text-base">
+              Riwayat Kolase Lokal (Perangkat Ini)
+            </h2>
+            <p className="text-xs text-slate-600">
+              Tersimpan di browser perangkat Anda (IndexedDB), tidak memakan penyimpanan server sekolah.
+            </p>
+          </div>
+          <span className="rounded-md bg-blue-50 px-2.5 py-1 text-xs font-bold text-[#0a4ea0]">
+            {historyList.length} tersimpan
+          </span>
+        </div>
+
+        {loadingHistory ? (
+          <div className="flex items-center justify-center gap-2 py-8 text-sm text-slate-600">
+            <Spinner className="h-4 w-4 text-[#0a4ea0]" />
+            <span>Memuat riwayat lokal...</span>
+          </div>
+        ) : historyList.length === 0 ? (
+          <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-8 text-center">
+            <p className="text-sm font-bold text-slate-800">Belum ada riwayat tersimpan</p>
+            <p className="mx-auto mt-1 max-w-md text-xs text-slate-600">
+              Saat Anda menekan Unduh PDF atau Simpan ke Riwayat Lokal, proyek kolase otomatis tersimpan di perangkat ini agar mudah diedit atau diunduh ulang.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {historyList.map((item) => (
+              <article
+                key={item.id}
+                className="flex flex-col justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5 hover:border-slate-300"
+              >
+                <div className="flex items-start gap-3">
+                  {item.photos?.[0]?.dataUrl ? (
+                    <img
+                      src={item.photos[0].dataUrl}
+                      alt=""
+                      className="h-14 w-14 shrink-0 rounded-lg border border-slate-200 object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-100 text-xs font-bold text-slate-500">
+                      PDF
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <h3 className="truncate text-sm font-bold text-slate-900">
+                      {item.title || 'Kolase Tanpa Judul'}
+                    </h3>
+                    <p className="truncate text-xs text-slate-600">
+                      {(item.photos || []).length} foto · {formatHistoryTime(item.updatedAt)}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-2.5">
+                  <button
+                    type="button"
+                    onClick={() => handleLoadFromHistory(item)}
+                    className="inline-flex min-h-11 items-center rounded-lg border border-blue-200 bg-blue-50 px-3 text-xs font-bold text-[#0a4ea0] hover:bg-blue-100 cursor-pointer"
+                  >
+                    Muat ke Editor
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteHistory(item.id)}
+                    className="inline-flex min-h-11 items-center rounded-lg px-3 text-xs font-bold text-rose-700 hover:bg-rose-50 cursor-pointer"
+                  >
+                    Hapus
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }
