@@ -103,6 +103,7 @@ import {
   KOLASE_FRAMES,
   KOLASE_THEMES,
   PAPER_FORMATS,
+  exportKolaseToImages,
   exportKolaseToPdf,
   loadImageElement,
   paginatePhotos,
@@ -173,7 +174,7 @@ export default function KolaseTab() {
   const [pageIndex, setPageIndex] = useState(0);
   const [loadedImages, setLoadedImages] = useState({});
   const [logoImages, setLogoImages] = useState([]);
-  const [exporting, setExporting] = useState(false);
+  const [exporting, setExporting] = useState(null); // 'pdf' | 'png' | 'jpg' | null
   const [savingHistory, setSavingHistory] = useState(false);
 
   // Riwayat IndexedDB
@@ -525,7 +526,7 @@ export default function KolaseTab() {
       notify('error', 'Tambahkan minimal 1 foto sebelum mengunduh PDF.');
       return;
     }
-    setExporting(true);
+    setExporting('pdf');
     try {
       const logoSrcs = selectedLogos
         .map(resolveLogoSrc)
@@ -543,7 +544,39 @@ export default function KolaseTab() {
     } catch (err) {
       notify('error', err.message || 'Gagal membuat file PDF.');
     } finally {
-      setExporting(false);
+      setExporting(null);
+    }
+  };
+
+  const handleExportImage = async (imageFormat) => {
+    if (photos.length === 0) {
+      notify('error', `Tambahkan minimal 1 foto sebelum mengunduh gambar ${imageFormat.toUpperCase()}.`);
+      return;
+    }
+    setExporting(imageFormat);
+    try {
+      const logoSrcs = selectedLogos
+        .map(resolveLogoSrc)
+        .filter(Boolean)
+        .slice(0, MAX_LOGOS);
+
+      const { filenames, format: fmtLabel } = await exportKolaseToImages({
+        ...buildCurrentConfig(),
+        logoSrcs,
+        imageFormat,
+      });
+
+      await handleSaveToHistory(true);
+      notify(
+        'success',
+        filenames.length > 1
+          ? `${filenames.length} file ${fmtLabel} berhasil diunduh (1 file per halaman).`
+          : `Gambar ${fmtLabel} berhasil diunduh: ${filenames[0]}`
+      );
+    } catch (err) {
+      notify('error', err.message || `Gagal membuat file gambar ${imageFormat.toUpperCase()}.`);
+    } finally {
+      setExporting(null);
     }
   };
 
@@ -1340,15 +1373,15 @@ export default function KolaseTab() {
 
           <hr className="border-slate-100" />
 
-          {/* 6. Kompresi & Ekspor PDF */}
+          {/* 6. Kompresi & Unduh */}
           <section className="space-y-3">
             <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#0a4ea0]">
-              6. Kompresi & Ekspor PDF
+              6. Kompresi &amp; Unduh Hasil
             </h2>
 
             <div>
               <label htmlFor="kol-quality" className="mb-1 flex justify-between text-xs font-semibold text-slate-700">
-                <span>Kualitas Gambar</span>
+                <span>Kualitas Gambar (PDF &amp; JPG)</span>
                 <span className="font-mono font-bold">{Math.round(quality * 100)}%</span>
               </label>
               <input
@@ -1365,7 +1398,7 @@ export default function KolaseTab() {
 
             <div>
               <label htmlFor="kol-dpi" className="mb-1 block text-xs font-semibold text-slate-700">
-                Resolusi Render PDF
+                Resolusi Render (DPI)
               </label>
               <select
                 id="kol-dpi"
@@ -1385,12 +1418,33 @@ export default function KolaseTab() {
               <button
                 type="button"
                 onClick={handleExportPdf}
-                disabled={exporting || photos.length === 0}
+                disabled={Boolean(exporting) || photos.length === 0}
                 className={`${btnPrimary} w-full py-3`}
               >
-                {exporting && <Spinner />}
-                <span>{exporting ? 'Membuat PDF...' : 'Unduh PDF'}</span>
+                {exporting === 'pdf' && <Spinner />}
+                <span>{exporting === 'pdf' ? 'Membuat PDF...' : 'Unduh PDF'}</span>
               </button>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleExportImage('png')}
+                  disabled={Boolean(exporting) || photos.length === 0}
+                  className={`${btnSecondary} w-full`}
+                >
+                  {exporting === 'png' && <Spinner />}
+                  <span>{exporting === 'png' ? 'Membuat PNG...' : 'Unduh PNG'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleExportImage('jpg')}
+                  disabled={Boolean(exporting) || photos.length === 0}
+                  className={`${btnSecondary} w-full`}
+                >
+                  {exporting === 'jpg' && <Spinner />}
+                  <span>{exporting === 'jpg' ? 'Membuat JPG...' : 'Unduh JPG / JPEG'}</span>
+                </button>
+              </div>
 
               <button
                 type="button"

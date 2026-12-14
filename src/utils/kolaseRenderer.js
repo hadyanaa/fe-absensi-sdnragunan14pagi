@@ -662,6 +662,60 @@ export function renderKolasePageToCanvas(canvas, {
   }
 }
 
+async function loadExportAssets(photos, logoSrcs) {
+  const loadedImages = {};
+  await Promise.all(
+    photos.map(async (p) => {
+      loadedImages[p.id] = await loadImageElement(p.dataUrl);
+    })
+  );
+
+  const logoImages = [];
+  for (const src of logoSrcs) {
+    if (src) {
+      try {
+        logoImages.push(await loadImageElement(src));
+      } catch {
+        // Lewati logo jika gagal dimuat
+      }
+    }
+  }
+  return { loadedImages, logoImages };
+}
+
+function sanitizeKolaseFilename(title) {
+  const safeTitle = (title || 'Dokumentasi_SDN_Ragunan_14_Pagi')
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 50);
+  return safeTitle || 'Kolase_Kegiatan';
+}
+
+function canvasToBlob(canvas, mimeType, quality) {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => {
+        if (blob) resolve(blob);
+        else reject(new Error('Gagal mengonversi kanvas menjadi file gambar.'));
+      },
+      mimeType,
+      quality
+    );
+  });
+}
+
+function triggerBlobDownload(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 /**
  * Mengekspor seluruh halaman kolase menjadi file PDF dengan resolusi DPI & kompresi pilihan.
  */
@@ -681,25 +735,7 @@ export async function exportKolaseToPdf(options) {
     throw new Error('Tambahkan minimal 1 foto sebelum mengunduh PDF.');
   }
 
-  // Muat seluruh gambar foto & logo terlebih dahulu
-  const loadedImages = {};
-  await Promise.all(
-    photos.map(async (p) => {
-      loadedImages[p.id] = await loadImageElement(p.dataUrl);
-    })
-  );
-
-  const logoImages = [];
-  for (const src of logoSrcs) {
-    if (src) {
-      try {
-        logoImages.push(await loadImageElement(src));
-      } catch {
-        // Lewati logo jika gagal dimuat
-      }
-    }
-  }
-
+  const { loadedImages, logoImages } = await loadExportAssets(photos, logoSrcs);
   const pages = paginatePhotos(photos, perPage);
   const { w: mmW, h: mmH } = getPaperDimensionsMm(format, orientation);
   const pdfOrientation = mmW > mmH ? 'landscape' : 'portrait';
@@ -728,12 +764,63 @@ export async function exportKolaseToPdf(options) {
     pdf.addImage(imgData, 'JPEG', 0, 0, mmW, mmH, undefined, 'FAST');
   });
 
-  const safeTitle = (title || 'Dokumentasi_SDN_Ragunan_14_Pagi')
-    .trim()
-    .replace(/[^a-zA-Z0-9_-]+/g, '_')
-    .replace(/^_+|_+$/g, '')
-    .slice(0, 50);
-  const filename = `${safeTitle || 'Kolase_Kegiatan'}.pdf`;
+  const filename = `${sanitizeKolaseFilename(title)}.pdf`;
   pdf.save(filename);
   return filename;
+}
+
+/**
+ * Mengekspor halaman kolase menjadi file gambar PNG atau JPG/JPEG (1 file per halaman).
+ */
+export async function exportKolaseToImages(options) {
+  const {
+    photos = [],
+    perPage = 'auto',
+    quality = 0.85,
+    dpi = 178,
+    title = '',
+    logoSrcs = [],
+    imageFormat = 'png', // 'png' | 'jpg'
+  } = options;
+
+  if (photos.length === 0) {
+    throw new Error('Tambahkan minimal 1 foto sebelum mengunduh gambar.');
+  }
+
+  const normalizedFmt = imageFormat === 'jpg' || imageFormat === 'jpeg' ? 'jpg' : 'png';
+  const mimeType = normalizedFmt === 'jpg' ? 'image/jpeg' : 'image/png';
+  const baseName = sanitizeKolaseFilename(title);
+
+  const { loadedImages, logoImages } = await loadExportAssets(photos, logoSrcs);
+  const pages = paginatePhotos(photos, perPage);
+  const pixelScale = dpi / 25.4;
+  const offscreen = document.createElement('canvas');
+  const filenames = [];
+
+  for (let idx = 0; idx < pages.length; idx++) {
+    renderKolasePageToCanvas(offscreen, {
+      ...options,
+      pagePhotos: pages[idx],
+      loadedImages,
+      logoImages,
+      pageIndex: idx,
+      totalPages: pages.length,
+      pixelScale,
+    });
+    const blob = await canvasToBlob(
+      offscreen,
+      mimeType,
+      normalizedFmt === 'jpg' ? quality : undefined
+    );
+    const suffix = pages.length > 1 ? `_Halaman_${idx + 1}` : '';
+    const filename = `${baseName}${suffix}.${normalizedFmt}`;
+    triggerBlobDownload(blob, filename);
+    filenames.push(filename);
+
+    if (pages.length > 1 && idx < pages.length - 1) {
+      await new Promise((r) => setTimeout(r, 150));
+    }
+  }
+
+  return { filenames, format: normalizedFmt.toUpperCase() };
 }
